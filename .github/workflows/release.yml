@@ -1,0 +1,63 @@
+name: Linux release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux build tools
+        env:
+          TARGET: ${{ matrix.arch }}-unknown-linux-musl
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          rustup update stable
+          rustup target add --toolchain stable "$TARGET"
+      - name: Build and test
+        env:
+          TARGET: ${{ matrix.arch }}-unknown-linux-musl
+          ARCH: ${{ matrix.arch }}
+        run: |
+          cargo +stable test --locked --target "$TARGET"
+          cargo +stable build --locked --release --target "$TARGET"
+          binary="target/$TARGET/release/orb-desktop"
+          test "v$("$binary" --version)" = "$GITHUB_REF_NAME"
+          cp "$binary" "orb-desktop-linux-$ARCH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orb-desktop-linux-${{ matrix.arch }}
+          path: orb-desktop-linux-${{ matrix.arch }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: orb-desktop-linux-*
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/orb-desktop-linux-x86_64 \
+            dist/orb-desktop-linux-aarch64 --verify-tag --generate-notes

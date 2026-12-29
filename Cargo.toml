@@ -1,0 +1,16 @@
+[package]
+name = "orb-desktop"
+version = "0.1.0"
+edition = "2024"
+description = "Linux host companion for Orb desktop sessions"
+repository = "https://github.com/builtbyorb/orb-desktop"
+
+[dependencies]
+axum = "0.8"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "process", "time"] }
+ureq = { version = "2.12", features = ["json"] }
