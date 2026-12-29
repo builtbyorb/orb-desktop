@@ -1,5 +1,6 @@
 #![cfg(target_os = "linux")]
 
+mod desktops;
 mod service;
 mod update;
 
@@ -14,6 +15,8 @@ fn main() -> ExitCode {
             println!("{VERSION}");
             Ok(())
         }
+        [flag] if flag == "--manage" => desktops::manage(),
+        [flag, id] if flag == "--view" => desktops::view(id),
         [flag] if flag == "--serve" => service::serve(),
         [flag] if flag == "--install" => update::install_current(),
         [flag] if flag == "--update" || flag == "update" => update::update(),

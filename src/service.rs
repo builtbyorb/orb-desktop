@@ -1,4 +1,4 @@
-use crate::{Result, VERSION};
+use crate::{Result, VERSION, desktops};
 use axum::{Json, Router, http::StatusCode, routing::get};
 use serde_json::{Value, json};
 use std::{
@@ -11,7 +11,7 @@ use std::{
     path::PathBuf,
     time::Duration,
 };
-use tokio::{net::UnixListener, process::Command};
+use tokio::net::UnixListener;
 
 pub fn socket_path() -> Result<PathBuf> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is unavailable")?;
@@ -39,38 +39,19 @@ pub async fn serve() -> Result<()> {
             "/health",
             get(|| async { Json(json!({"version": VERSION})) }),
         )
-        .route("/desktops", get(desktops));
+        .route("/desktops", get(desktop_inventory));
     axum::serve(listener, app).await?;
     Ok(())
 }
 
-async fn desktops() -> std::result::Result<Json<Value>, (StatusCode, &'static str)> {
-    let mut command = Command::new("podman");
-    command
-        .args([
-            "ps",
-            "--all",
-            "--filter",
-            "label=io.pip.desktop=selkies1",
-            "--format=json",
-        ])
-        .kill_on_drop(true);
-    let output = tokio::time::timeout(Duration::from_secs(8), command.output())
-        .await
-        .ok()
-        .and_then(std::result::Result::ok)
-        .filter(|output| output.status.success())
-        .ok_or((
+async fn desktop_inventory()
+-> std::result::Result<Json<Vec<desktops::Desktop>>, (StatusCode, &'static str)> {
+    desktops::inventory().await.map(Json).map_err(|_| {
+        (
             StatusCode::SERVICE_UNAVAILABLE,
             "Podman desktop inventory is unavailable",
-        ))?;
-    let desktops = serde_json::from_slice(&output.stdout).map_err(|_| {
-        (
-            StatusCode::BAD_GATEWAY,
-            "Podman returned invalid desktop inventory",
         )
-    })?;
-    Ok(Json(desktops))
+    })
 }
 
 pub fn healthy(version: &str) -> bool {
