@@ -32,6 +32,8 @@ jobs:
           TARGET: ${{ matrix.arch }}-unknown-linux-musl
           ARCH: ${{ matrix.arch }}
         run: |
+          linker_var="CARGO_TARGET_${TARGET^^}_LINKER"
+          export "${linker_var//-/_}=musl-gcc"
           cargo +stable test --locked --target "$TARGET"
           cargo +stable build --locked --release --target "$TARGET"
           binary="target/$TARGET/release/orb-desktop"
@@ -59,5 +61,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" dist/orb-desktop-linux-x86_64 \
             dist/orb-desktop-linux-aarch64 --verify-tag --generate-notes
