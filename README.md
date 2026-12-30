@@ -4,6 +4,8 @@ Orb Desktop is a Rust companion service for Linux hosts managed from [Orb](https
 
 ## Install and update
 
+Find the Orb client and Orb Desktop installation instructions in [orb-lib](https://github.com/builtbyorb/orb-lib#readme).
+
 Open a server’s SSH connection screen in Orb and choose **Install Orb Desktop**. The first install needs Python 3 and a running systemd user manager on the host. Orb installs the binary at `~/.local/bin/orb-desktop` and starts `orb-desktop.service` as the SSH account. The host needs access to GitHub Releases. Use Orb’s **Desktops** page to list, create, start, and open sessions. Orb Desktop 0.1.1 or newer is required for these desktop actions.
 
 Use **Update Orb Desktop** in Orb or run:
