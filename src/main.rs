@@ -18,7 +18,8 @@ fn main() -> ExitCode {
         }
         [flag] if flag == "--resource-limits-supported" => Ok(()),
         [flag] if flag == "--manage" => desktops::manage(),
-        [flag, id] if flag == "--view" => desktops::view(id),
+        [flag, id] if flag == "--view" => desktops::view(id, false),
+        [flag, id] if flag == "--screenshot" => desktops::view(id, true),
         [flag] if flag == "--serve" => service::serve(),
         [flag] if flag == "--install" => update::install_current(),
         [flag] if flag == "--update" || flag == "update" => update::update(),

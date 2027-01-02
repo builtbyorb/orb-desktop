@@ -47,10 +47,23 @@ def handle(event, width, height):
         xdotool("type", "--clearmodifiers", "--delay", "0", "--file", "-", data=arg.encode())
 
 
+def reply_raw(pix):
+    pixels = pix.get_pixels()
+    width_px, height_px = pix.get_width(), pix.get_height()
+    channels, stride = pix.get_n_channels(), pix.get_rowstride()
+    row_bytes = width_px * channels
+    if stride != row_bytes:
+        pixels = b"".join(
+            pixels[offset:offset + row_bytes]
+            for offset in range(0, stride * height_px, stride)
+        )
+    reply(b"R", struct.pack(">HHB", width_px, height_px, channels) + pixels)
+
+
 def run():
     import gi
     gi.require_version("Gdk", "3.0")
-    from gi.repository import Gdk, GLib
+    from gi.repository import Gdk, GdkPixbuf, GLib
 
     display = None
     for _ in range(50):
@@ -70,6 +83,21 @@ def run():
         except (OSError, subprocess.SubprocessError):
             pass
         return root.get_width(), root.get_height()
+
+    if sys.argv[1:] == ["screenshot"]:
+        width, height = map(int, xdotool("getdisplaygeometry").split())
+        if not 0 < width <= 4096 or not 0 < height <= 4096:
+            raise RuntimeError("The desktop resolution is unsupported.")
+        pix = Gdk.pixbuf_get_from_window(root, 0, 0, width, height)
+        if not pix:
+            raise RuntimeError("The desktop display is unavailable.")
+        scale = min(1, 1600 / width, 1100 / height)
+        if scale < 1:
+            pix = pix.scale_simple(max(1, round(width * scale)),
+                                   max(1, round(height * scale)),
+                                   GdkPixbuf.InterpType.BILINEAR)
+        reply_raw(pix)
+        return
 
     width, height = geometry()
     if width > 4096 or height > 4096:
@@ -107,15 +135,7 @@ def run():
             else:
                 reply(b"J", jpeg)
         if not container_jpeg:
-            width_px, height_px = pix.get_width(), pix.get_height()
-            channels, stride = pix.get_n_channels(), pix.get_rowstride()
-            row_bytes = width_px * channels
-            if stride != row_bytes:
-                pixels = b"".join(
-                    pixels[offset:offset + row_bytes]
-                    for offset in range(0, stride * height_px, stride)
-                )
-            reply(b"R", struct.pack(">HHB", width_px, height_px, channels) + pixels)
+            reply_raw(pix)
         last = checksum
 
 

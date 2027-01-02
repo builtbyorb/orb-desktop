@@ -1,4 +1,5 @@
 use crate::Result;
+use base64::{Engine, engine::general_purpose::STANDARD};
 use jpeg_encoder::{ColorType, Encoder};
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -8,23 +9,29 @@ use std::{
 const MAX_FRAME: usize = 8 * 1024 * 1024;
 const MAX_DIMENSION: u16 = 4096;
 
-pub(crate) fn stream(id: &str) -> Result<()> {
-    let mut child = Command::new("podman")
-        .args([
-            "exec",
-            "-i",
-            "--user",
-            "abc",
-            id,
-            "/usr/bin/python3",
-            "-u",
-            "-c",
-            include_str!("viewer.py"),
-        ])
-        .stdout(Stdio::piped())
-        .spawn()?;
+pub(crate) fn capture(id: &str, screenshot: bool) -> Result<()> {
+    let mut command = Command::new("podman");
+    command.args([
+        "exec",
+        "-i",
+        "--user",
+        "abc",
+        id,
+        "/usr/bin/python3",
+        "-u",
+        "-c",
+        include_str!("viewer.py"),
+    ]);
+    if screenshot {
+        command.arg("screenshot").stdin(Stdio::null());
+    }
+    let mut child = command.stdout(Stdio::piped()).spawn()?;
     let mut reader = BufReader::new(child.stdout.take().expect("viewer stdout is piped"));
-    let result = forward_frames(&mut reader, &mut io::stdout().lock());
+    let result = if screenshot {
+        write_screenshot(&mut reader, &mut io::stdout().lock())
+    } else {
+        forward_frames(&mut reader, &mut io::stdout().lock())
+    };
     if result.is_err() {
         let _ = child.kill();
     }
@@ -33,6 +40,32 @@ pub(crate) fn stream(id: &str) -> Result<()> {
     if !status.success() {
         return Err(format!("The desktop capture process exited ({status}).").into());
     }
+    Ok(())
+}
+
+fn write_screenshot(input: &mut impl Read, output: &mut impl Write) -> Result<()> {
+    let mut header = [0; 5];
+    input.read_exact(&mut header)?;
+    let size = u32::from_be_bytes(header[1..].try_into()?) as usize;
+    if header[0] == b'E' && size <= 1024 {
+        let mut message = vec![0; size];
+        input.read_exact(&mut message)?;
+        return Err(String::from_utf8_lossy(&message).into_owned().into());
+    }
+    if header[0] != b'R' {
+        return Err("Invalid desktop screenshot frame.".into());
+    }
+    let mut jpeg = Vec::new();
+    let (width, height) = encode_raw_frame(input, size, &mut Vec::new(), &mut jpeg)?;
+    serde_json::to_writer(
+        output,
+        &serde_json::json!({
+            "action": "screenshot",
+            "width": width,
+            "height": height,
+            "image": STANDARD.encode(jpeg),
+        }),
+    )?;
     Ok(())
 }
 
@@ -71,7 +104,7 @@ fn encode_raw_frame(
     size: usize,
     pixels: &mut Vec<u8>,
     frame: &mut Vec<u8>,
-) -> Result<()> {
+) -> Result<(u16, u16)> {
     let mut format = [0; 5];
     if size < format.len() {
         return Err("Invalid desktop image size.".into());
@@ -96,7 +129,7 @@ fn encode_raw_frame(
     input.read_exact(pixels)?;
     frame.clear();
     Encoder::new(frame, 78).encode(pixels, width, height, color)?;
-    Ok(())
+    Ok((width, height))
 }
 
 #[cfg(test)]

@@ -443,7 +443,7 @@ pub async fn manage() -> Result<()> {
     Ok(())
 }
 
-pub fn view(id: &str) -> Result<()> {
+pub fn view(id: &str, screenshot: bool) -> Result<()> {
     if !valid_id(id) {
         return Err("Invalid desktop identifier".into());
     }
@@ -458,5 +458,5 @@ pub fn view(id: &str) -> Result<()> {
     if !result.status.success() || result.stdout.trim_ascii() != b"selkies1 true" {
         return Err("The selected desktop is unavailable or stopped".into());
     }
-    crate::viewer::stream(id)
+    crate::viewer::capture(id, screenshot)
 }
