@@ -3,6 +3,7 @@
 mod desktops;
 mod service;
 mod update;
+mod viewer;
 
 use std::process::ExitCode;
 

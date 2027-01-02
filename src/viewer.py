@@ -50,7 +50,7 @@ def handle(event, width, height):
 def run():
     import gi
     gi.require_version("Gdk", "3.0")
-    from gi.repository import Gdk
+    from gi.repository import Gdk, GLib
 
     display = None
     for _ in range(50):
@@ -83,6 +83,7 @@ def run():
         raise RuntimeError(f"The desktop resolution {width}×{height} is unsupported.")
 
     last = None
+    container_jpeg = True
     while line := sys.stdin.buffer.readline(65536):
         if not line.endswith(b"\n"):
             raise ValueError("Desktop request is too large.")
@@ -92,12 +93,30 @@ def run():
         pix = Gdk.pixbuf_get_from_window(root, 0, 0, width, height)
         if not pix:
             raise RuntimeError("The desktop display is unavailable.")
-        checksum = hash(pix.get_pixels())
+        pixels = pix.get_pixels()
+        checksum = hash(pixels)
         if last == checksum:
             reply(b"S")
-        else:
-            reply(b"J", pix.save_to_bufferv("jpeg", ["quality"], ["78"])[1])
-            last = checksum
+            continue
+        if container_jpeg:
+            try:
+                jpeg = pix.save_to_bufferv("jpeg", ["quality"], ["78"])[1]
+            except GLib.Error:
+                # Some hosts cannot start GdkPixbuf's sandboxed JPEG worker.
+                container_jpeg = False
+            else:
+                reply(b"J", jpeg)
+        if not container_jpeg:
+            width_px, height_px = pix.get_width(), pix.get_height()
+            channels, stride = pix.get_n_channels(), pix.get_rowstride()
+            row_bytes = width_px * channels
+            if stride != row_bytes:
+                pixels = b"".join(
+                    pixels[offset:offset + row_bytes]
+                    for offset in range(0, stride * height_px, stride)
+                )
+            reply(b"R", struct.pack(">HHB", width_px, height_px, channels) + pixels)
+        last = checksum
 
 
 try:

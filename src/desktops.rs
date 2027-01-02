@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
     io::{self, BufRead, Read},
-    os::unix::process::CommandExt,
     time::Duration,
 };
 use tokio::process::Command;
@@ -459,19 +458,5 @@ pub fn view(id: &str) -> Result<()> {
     if !result.status.success() || result.stdout.trim_ascii() != b"selkies1 true" {
         return Err("The selected desktop is unavailable or stopped".into());
     }
-    // Replace the viewer command only. Closing this SSH channel leaves the desktop container running.
-    Err(std::process::Command::new("podman")
-        .args([
-            "exec",
-            "-i",
-            "--user",
-            "abc",
-            id,
-            "/usr/bin/python3",
-            "-u",
-            "-c",
-            include_str!("viewer.py"),
-        ])
-        .exec()
-        .into())
+    crate::viewer::stream(id)
 }
